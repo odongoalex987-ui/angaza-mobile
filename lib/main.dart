@@ -1,121 +1,283 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
-void main() {
-  runApp(const MyApp());
-}
+void main() => runApp(const AngazaApp());
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+// ANGAZA colours (same as the mockup)
+const navy = Color(0xFF1B2440);
+const amber = Color(0xFFE9A23B);
+const paper = Color(0xFFF5F6F8);
+const ink2 = Color(0xFF5B6478);
+const danger = Color(0xFFB42318);
 
-  // This widget is the root of your application.
+// The whole app: colours, title, and the first screen to show.
+class AngazaApp extends StatelessWidget {
+  const AngazaApp({super.key});
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Flutter Demo',
+      title: 'ANGAZA',
+      debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(seedColor: navy, primary: navy),
+        scaffoldBackgroundColor: paper,
       ),
-      home: const MyHomePage(title: 'ANGAZA'),
+      home: const SignInScreen(),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
+// ---------------- Sign-in screen ----------------
+class SignInScreen extends StatefulWidget {
+  const SignInScreen({super.key});
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
+  State<SignInScreen> createState() => _SignInScreenState();
 }
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+class _SignInScreenState extends State<SignInScreen> {
+  final _username = TextEditingController();
+  final _password = TextEditingController();
+  bool _hidePassword = true;
+  String? _error;
 
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
-    });
+  void _signIn() {
+    final user = _username.text.trim();
+    final pass = _password.text;
+    if (user.isEmpty || pass.isEmpty) {
+      setState(() => _error = 'Enter your username and password.');
+      return;
+    }
+    // For now any username and password works.
+    // In Stage 3 we will check them against the ANGAZA server.
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => MyClassScreen(username: user)),
+    );
   }
+
+  InputDecoration _box(String label) => InputDecoration(
+        labelText: label,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+      );
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
     return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
+      backgroundColor: navy,
       body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: LayoutBuilder(
+            builder: (context, size) => SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: size.maxHeight),
+                child: IntrinsicHeight(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Top: logo, name and tagline on navy
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(32, 72, 32, 32),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SunLogo(size: 64),
+                            SizedBox(height: 16),
+                            Text(
+                              'ANGAZA',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 44,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 1,
+                              ),
+                            ),
+                            SizedBox(height: 8),
+                            Text(
+                              'See which learners may leave school, and act while there is time.',
+                              style: TextStyle(
+                                color: Color(0xFFC9CEE0),
+                                fontSize: 18,
+                                height: 1.45,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Spacer(),
+                      // Bottom: white sign-in card
+                      Container(
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+                        ),
+                        padding: const EdgeInsets.fromLTRB(28, 32, 28, 40),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const Text(
+                              'Sign in',
+                              style: TextStyle(
+                                color: navy,
+                                fontSize: 26,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 20),
+                            TextField(
+                              controller: _username,
+                              textInputAction: TextInputAction.next,
+                              decoration: _box('Username'),
+                            ),
+                            const SizedBox(height: 16),
+                            TextField(
+                              controller: _password,
+                              obscureText: _hidePassword,
+                              onSubmitted: (_) => _signIn(),
+                              decoration: _box('Password').copyWith(
+                                suffixIcon: IconButton(
+                                  tooltip: _hidePassword ? 'Show password' : 'Hide password',
+                                  icon: Icon(_hidePassword ? Icons.visibility : Icons.visibility_off),
+                                  onPressed: () => setState(() => _hidePassword = !_hidePassword),
+                                ),
+                              ),
+                            ),
+                            if (_error != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 12),
+                                child: Text(_error!, style: const TextStyle(color: danger, fontSize: 15)),
+                              ),
+                            const SizedBox(height: 24),
+                            SizedBox(
+                              height: 54,
+                              child: FilledButton(
+                                onPressed: _signIn,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: navy,
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                ),
+                                child: const Text(
+                                  'Sign in',
+                                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            const Text(
+                              'After the first sign-in, a 4-digit PIN opens the app, even without internet.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: ink2, fontSize: 14, height: 1.5),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
-          ],
+          ),
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
+    );
+  }
+}
+
+// ---------------- The rising-sun logo, drawn in code ----------------
+class SunLogo extends StatelessWidget {
+  const SunLogo({super.key, this.size = 64});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: 'ANGAZA logo, a rising sun',
+        child: CustomPaint(size: Size.square(size), painter: _SunPainter()),
+      );
+}
+
+class _SunPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width / 40; // the logo is designed on a 40 x 40 grid
+    Offset p(double x, double y) => Offset(x * s, y * s);
+
+    // faint outer ring
+    canvas.drawCircle(
+      p(20, 20),
+      19 * s,
+      Paint()
+        ..color = const Color(0x8CE9A23B)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5 * s,
+    );
+    // half sun above the horizon
+    canvas.drawArc(
+      Rect.fromCircle(center: p(20, 24), radius: 11 * s),
+      math.pi,
+      math.pi,
+      true,
+      Paint()..color = amber,
+    );
+    // rays
+    final ray = Paint()
+      ..color = amber
+      ..strokeWidth = 2 * s
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(p(20, 6), p(20, 10), ray);
+    canvas.drawLine(p(9.5, 10.5), p(12.3, 13.3), ray);
+    canvas.drawLine(p(30.5, 10.5), p(27.7, 13.3), ray);
+    canvas.drawLine(p(5, 20), p(8.5, 20), ray);
+    canvas.drawLine(p(35, 20), p(31.5, 20), ray);
+    // horizon line
+    canvas.drawLine(
+      p(7, 27.5),
+      p(33, 27.5),
+      Paint()
+        ..color = const Color(0xFFF4F1E8)
+        ..strokeWidth = 1.5 * s
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+// ---------------- Placeholder "My class" screen (Stage 2 builds it) ----------------
+class MyClassScreen extends StatelessWidget {
+  const MyClassScreen({super.key, required this.username});
+  final String username;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('My class'),
+        backgroundColor: navy,
+        foregroundColor: Colors.white,
+        actions: [
+          IconButton(
+            tooltip: 'Sign out',
+            icon: const Icon(Icons.logout),
+            onPressed: () => Navigator.of(context).pushReplacement(
+              MaterialPageRoute(builder: (_) => const SignInScreen()),
+            ),
+          ),
+        ],
+      ),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            'Welcome, $username.\nYour class list comes in Stage 2.',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 18, color: navy, height: 1.5),
+          ),
+        ),
       ),
     );
   }
