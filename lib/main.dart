@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'my_class_screen.dart';
 
 void main() => runApp(const AngazaApp());
 
@@ -59,10 +60,10 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   InputDecoration _box(String label) => InputDecoration(
-        labelText: label,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-      );
+    labelText: label,
+    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -113,7 +114,9 @@ class _SignInScreenState extends State<SignInScreen> {
                       Container(
                         decoration: const BoxDecoration(
                           color: Colors.white,
-                          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+                          borderRadius: BorderRadius.vertical(
+                            top: Radius.circular(28),
+                          ),
                         ),
                         padding: const EdgeInsets.fromLTRB(28, 32, 28, 40),
                         child: Column(
@@ -140,16 +143,30 @@ class _SignInScreenState extends State<SignInScreen> {
                               onSubmitted: (_) => _signIn(),
                               decoration: _box('Password').copyWith(
                                 suffixIcon: IconButton(
-                                  tooltip: _hidePassword ? 'Show password' : 'Hide password',
-                                  icon: Icon(_hidePassword ? Icons.visibility : Icons.visibility_off),
-                                  onPressed: () => setState(() => _hidePassword = !_hidePassword),
+                                  tooltip: _hidePassword
+                                      ? 'Show password'
+                                      : 'Hide password',
+                                  icon: Icon(
+                                    _hidePassword
+                                        ? Icons.visibility
+                                        : Icons.visibility_off,
+                                  ),
+                                  onPressed: () => setState(
+                                    () => _hidePassword = !_hidePassword,
+                                  ),
                                 ),
                               ),
                             ),
                             if (_error != null)
                               Padding(
                                 padding: const EdgeInsets.only(top: 12),
-                                child: Text(_error!, style: const TextStyle(color: danger, fontSize: 15)),
+                                child: Text(
+                                  _error!,
+                                  style: const TextStyle(
+                                    color: danger,
+                                    fontSize: 15,
+                                  ),
+                                ),
                               ),
                             const SizedBox(height: 24),
                             SizedBox(
@@ -158,11 +175,16 @@ class _SignInScreenState extends State<SignInScreen> {
                                 onPressed: _signIn,
                                 style: FilledButton.styleFrom(
                                   backgroundColor: navy,
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
                                 ),
                                 child: const Text(
                                   'Sign in',
-                                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ),
                             ),
@@ -170,7 +192,11 @@ class _SignInScreenState extends State<SignInScreen> {
                             const Text(
                               'After the first sign-in, a 4-digit PIN opens the app, even without internet.',
                               textAlign: TextAlign.center,
-                              style: TextStyle(color: ink2, fontSize: 14, height: 1.5),
+                              style: TextStyle(
+                                color: ink2,
+                                fontSize: 14,
+                                height: 1.5,
+                              ),
                             ),
                           ],
                         ),
@@ -194,9 +220,9 @@ class SunLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-        label: 'ANGAZA logo, a rising sun',
-        child: CustomPaint(size: Size.square(size), painter: _SunPainter()),
-      );
+    label: 'ANGAZA logo, a rising sun',
+    child: CustomPaint(size: Size.square(size), painter: _SunPainter()),
+  );
 }
 
 class _SunPainter extends CustomPainter {
@@ -245,40 +271,4 @@ class _SunPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-// ---------------- Placeholder "My class" screen (Stage 2 builds it) ----------------
-class MyClassScreen extends StatelessWidget {
-  const MyClassScreen({super.key, required this.username});
-  final String username;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('My class'),
-        backgroundColor: navy,
-        foregroundColor: Colors.white,
-        actions: [
-          IconButton(
-            tooltip: 'Sign out',
-            icon: const Icon(Icons.logout),
-            onPressed: () => Navigator.of(context).pushReplacement(
-              MaterialPageRoute(builder: (_) => const SignInScreen()),
-            ),
-          ),
-        ],
-      ),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            'Welcome, $username.\nYour class list comes in Stage 2.',
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 18, color: navy, height: 1.5),
-          ),
-        ),
-      ),
-    );
-  }
 }
