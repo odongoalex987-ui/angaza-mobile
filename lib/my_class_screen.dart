@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'main.dart'; // ANGAZA colours and the sign-in screen
+import 'learner_screen.dart';
 
 // ---------------- The data ----------------
 // One learner, as the app sees them. No names: only a learner number.
@@ -43,7 +44,11 @@ class TierColors {
 }
 
 const tierColors = {
-  'Critical': TierColors(Color(0xFFFBE4E1), Color(0xFF9B1C12), Color(0xFFB42318)),
+  'Critical': TierColors(
+    Color(0xFFFBE4E1),
+    Color(0xFF9B1C12),
+    Color(0xFFB42318),
+  ),
   'High': TierColors(Color(0xFFFDEBDD), Color(0xFF9A3412), Color(0xFFC2410C)),
   'Review': TierColors(Color(0xFFFBF1D9), Color(0xFF7A4A06), Color(0xFFA16207)),
   'Lower': TierColors(Color(0xFFE3F1E8), Color(0xFF1E5E3A), Color(0xFF2F7A4D)),
@@ -63,9 +68,9 @@ class _MyClassScreenState extends State<MyClassScreen> {
   bool _alertsOnly = true;
 
   void _signOut() {
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => const SignInScreen()),
-    );
+    Navigator.of(
+      context,
+    ).pushReplacement(MaterialPageRoute(builder: (_) => const SignInScreen()));
   }
 
   @override
@@ -108,10 +113,7 @@ class _MyClassScreenState extends State<MyClassScreen> {
             selectedIcon: Icon(Icons.add_circle),
             label: 'Register',
           ),
-          NavigationDestination(
-            icon: Icon(Icons.logout),
-            label: 'Sign out',
-          ),
+          NavigationDestination(icon: Icon(Icons.logout), label: 'Sign out'),
         ],
       ),
     );
@@ -138,12 +140,19 @@ class _MyClassScreenState extends State<MyClassScreen> {
               children: [
                 Text(
                   'Gulu City · School 01 · signed in as ${widget.username}',
-                  style: const TextStyle(color: Color(0xFFAEB5CC), fontSize: 14),
+                  style: const TextStyle(
+                    color: Color(0xFFAEB5CC),
+                    fontSize: 14,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 const Text(
                   'P5 · Class A',
-                  style: TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w600),
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 30,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 const SizedBox(height: 14),
                 Row(
@@ -164,9 +173,17 @@ class _MyClassScreenState extends State<MyClassScreen> {
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
           child: Row(
             children: [
-              _filter('Alerts only', _alertsOnly, () => setState(() => _alertsOnly = true)),
+              _filter(
+                'Alerts only',
+                _alertsOnly,
+                () => setState(() => _alertsOnly = true),
+              ),
               const SizedBox(width: 8),
-              _filter('All learners', !_alertsOnly, () => setState(() => _alertsOnly = false)),
+              _filter(
+                'All learners',
+                !_alertsOnly,
+                () => setState(() => _alertsOnly = false),
+              ),
             ],
           ),
         ),
@@ -194,8 +211,18 @@ class _MyClassScreenState extends State<MyClassScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(value, style: TextStyle(color: valueColour, fontSize: 24, fontWeight: FontWeight.w700)),
-            Text(label, style: const TextStyle(color: Color(0xFFC9CEE0), fontSize: 13)),
+            Text(
+              value,
+              style: TextStyle(
+                color: valueColour,
+                fontSize: 24,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            Text(
+              label,
+              style: const TextStyle(color: Color(0xFFC9CEE0), fontSize: 13),
+            ),
           ],
         ),
       ),
@@ -235,8 +262,8 @@ class LearnerCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${learner.id}: the learner page comes in Stage 3.')),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => LearnerScreen(learner: learner)),
         ),
         child: Container(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
@@ -253,19 +280,40 @@ class LearnerCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(learner.id,
-                            style: const TextStyle(color: navy, fontSize: 17, fontWeight: FontWeight.w700)),
+                        Text(
+                          learner.id,
+                          style: const TextStyle(
+                            color: navy,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                         const SizedBox(height: 2),
-                        Text(learner.reason, style: const TextStyle(color: ink2, fontSize: 14)),
+                        Text(
+                          learner.reason,
+                          style: const TextStyle(color: ink2, fontSize: 14),
+                        ),
                       ],
                     ),
                   ),
                   const SizedBox(width: 12),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(color: c.bg, borderRadius: BorderRadius.circular(999)),
-                    child: Text(learner.tier,
-                        style: TextStyle(color: c.fg, fontSize: 14, fontWeight: FontWeight.w700)),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: c.bg,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      learner.tier,
+                      style: TextStyle(
+                        color: c.fg,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -286,9 +334,15 @@ class LearnerCard extends StatelessWidget {
                   const SizedBox(width: 10),
                   SizedBox(
                     width: 44,
-                    child: Text('${learner.risk}%',
-                        textAlign: TextAlign.right,
-                        style: const TextStyle(color: navy, fontSize: 15, fontWeight: FontWeight.w700)),
+                    child: Text(
+                      '${learner.risk}%',
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(
+                        color: navy,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                 ],
               ),
