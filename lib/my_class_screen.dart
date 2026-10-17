@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'main.dart'; // ANGAZA colours and the sign-in screen
 import 'learner_screen.dart';
+import 'attendance_screen.dart';
+import 'register_screen.dart';
 
 // ---------------- The data ----------------
 // One learner, as the app sees them. No names: only a learner number.
@@ -77,8 +79,8 @@ class _MyClassScreenState extends State<MyClassScreen> {
   Widget build(BuildContext context) {
     final pages = [
       _classList(),
-      const ComingSoon(title: 'Attendance', stage: 'Stage 4'),
-      const ComingSoon(title: 'Register a learner', stage: 'Stage 5'),
+      const AttendanceScreen(),
+      const RegisterScreen(),
     ];
 
     return Scaffold(
