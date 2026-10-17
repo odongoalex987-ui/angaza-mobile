@@ -87,7 +87,7 @@ class _MyClassScreenState extends State<MyClassScreen> {
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),
-          child: SizedBox.expand(child: pages[_tab]),
+          child: SizedBox.expand(child: IndexedStack(index: _tab, children: pages)),
         ),
       ),
       bottomNavigationBar: NavigationBar(

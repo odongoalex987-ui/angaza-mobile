@@ -52,18 +52,28 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
 
   // Read today's register from the phone, if it was saved before.
   Future<void> _load() async {
-    final prefs = await SharedPreferences.getInstance();
-    final saved = prefs.getString(_dayKey);
-    if (saved != null) {
-      final map = jsonDecode(saved) as Map<String, dynamic>;
-      map.forEach((id, value) {
-        if (_present.containsKey(id)) _present[id] = value as bool;
-      });
+    var waiting = <String>[];
+    var savedToday = false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString(_dayKey);
+      if (saved != null) {
+        final map = jsonDecode(saved) as Map<String, dynamic>;
+        map.forEach((id, value) {
+          if (_present.containsKey(id)) _present[id] = value as bool;
+        });
+        savedToday = true;
+      }
+      waiting = prefs.getStringList('waiting_sync') ?? [];
+    } catch (e) {
+      debugPrint(
+        'Could not read saved attendance: $e',
+      ); // start fresh instead of spinning forever
     }
     if (!mounted) return;
     setState(() {
-      _waiting = prefs.getStringList('waiting_sync') ?? [];
-      _savedToday = saved != null;
+      _waiting = waiting;
+      _savedToday = savedToday;
       _loading = false;
     });
   }
