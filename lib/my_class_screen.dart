@@ -1,41 +1,47 @@
 import 'package:flutter/material.dart';
 
-import 'main.dart'; // ANGAZA colours and the sign-in screen
-import 'learner_screen.dart';
+import 'api_client.dart';
 import 'attendance_screen.dart';
+import 'learner_screen.dart';
+import 'main.dart'; // ANGAZA colours and the sign-in screen
 import 'register_screen.dart';
 
 // ---------------- The data ----------------
-// One learner, as the app sees them. No names: only a learner number.
+// One learner, as the server sends them. No names: only a learner number.
 class Learner {
-  const Learner(this.id, this.reason, this.risk);
+  const Learner({
+    required this.id,
+    required this.reason,
+    required this.risk,
+    required this.tier,
+    required this.alert,
+    this.lowCertainty = false,
+    this.provisional = false,
+    this.openActions = 0,
+  });
+
   final String id;
-  final String reason; // the strongest reason, in plain words
-  final int risk; // chance of leaving school, 0 to 100
+  final String reason; // the main reason, in plain words
+  final int risk; // calibrated chance of leaving school, 0 to 100
+  final String tier; // Critical / High / Review / Lower, decided by the SERVER (same as the web)
+  final bool alert; // region-fair alert from the server
+  final bool lowCertainty; // regions where the model is less certain (Eastern, Northern)
+  final bool provisional; // some registration answers were "not sure"
+  final int openActions;
 
-  String get tier {
-    if (risk >= 75) return 'Critical';
-    if (risk >= 60) return 'High';
-    if (risk >= 35) return 'Review';
-    return 'Lower';
-  }
+  bool get isAlert => alert;
 
-  bool get isAlert => risk >= 35;
+  factory Learner.fromJson(Map<String, dynamic> j) => Learner(
+        id: j['learner_id'] as String,
+        reason: (j['reason'] ?? '') as String,
+        risk: (j['risk'] as num).toInt(),
+        tier: (j['tier'] ?? 'Lower') as String,
+        alert: j['alert'] == true,
+        lowCertainty: j['low_certainty'] == true,
+        provisional: j['provisional'] == true,
+        openActions: (j['open_actions'] as num?)?.toInt() ?? 0,
+      );
 }
-
-// Demo learners. In Stage 3 these will come from the ANGAZA server.
-const demoLearners = [
-  Learner('Learner 0142', 'Lives with a non-relative', 82),
-  Learner('Learner 0087', 'Older siblings out of school', 79),
-  Learner('Learner 0215', 'Mother has died · 6 days absent', 76),
-  Learner('Learner 0033', 'Many young children at home', 68),
-  Learner('Learner 0190', 'Parish: few finish P7', 63),
-  Learner('Learner 0061', 'Father not in the home', 49),
-  Learner('Learner 0204', 'Missed 3 days this month', 41),
-  Learner('Learner 0228', 'No concerns', 22),
-  Learner('Learner 0012', 'No concerns', 18),
-  Learner('Learner 0175', 'No concerns', 12),
-];
 
 // Colours for each risk level: pill background, pill text, bar.
 class TierColors {
@@ -46,20 +52,26 @@ class TierColors {
 }
 
 const tierColors = {
-  'Critical': TierColors(
-    Color(0xFFFBE4E1),
-    Color(0xFF9B1C12),
-    Color(0xFFB42318),
-  ),
+  'Critical': TierColors(Color(0xFFFBE4E1), Color(0xFF9B1C12), Color(0xFFB42318)),
   'High': TierColors(Color(0xFFFDEBDD), Color(0xFF9A3412), Color(0xFFC2410C)),
   'Review': TierColors(Color(0xFFFBF1D9), Color(0xFF7A4A06), Color(0xFFA16207)),
   'Lower': TierColors(Color(0xFFE3F1E8), Color(0xFF1E5E3A), Color(0xFF2F7A4D)),
 };
 
+TierColors colorsFor(String tier) => tierColors[tier] ?? tierColors['Lower']!;
+
+/// Send the teacher back to sign in (used when the 7-day sign-in has expired).
+void goToSignIn(BuildContext context, [String? message]) {
+  Navigator.of(context).pushAndRemoveUntil(
+    MaterialPageRoute(builder: (_) => SignInScreen(message: message)),
+    (_) => false,
+  );
+}
+
 // ---------------- The screen ----------------
 class MyClassScreen extends StatefulWidget {
-  const MyClassScreen({super.key, required this.username});
-  final String username;
+  const MyClassScreen({super.key, required this.user});
+  final AppUser user;
 
   @override
   State<MyClassScreen> createState() => _MyClassScreenState();
@@ -68,19 +80,65 @@ class MyClassScreen extends StatefulWidget {
 class _MyClassScreenState extends State<MyClassScreen> {
   int _tab = 0; // which bottom tab is open
   bool _alertsOnly = true;
+  List<Learner> _learners = [];
+  bool _loading = true;
+  String? _problem; // shown above the list when the server could not be reached
+  String? _updated; // when the list was last downloaded
 
-  void _signOut() {
-    Navigator.of(
-      context,
-    ).pushReplacement(MaterialPageRoute(builder: (_) => const SignInScreen()));
+  String get _classLabel => widget.user.classId.isNotEmpty ? widget.user.classId : 'All classes';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    // 1) show the list saved on the phone straight away (works offline)
+    final (cached, savedAt) = await Api.cachedClass();
+    if (mounted && cached.isNotEmpty) {
+      setState(() {
+        _learners = cached.map(Learner.fromJson).toList();
+        _updated = savedAt;
+        _loading = false;
+      });
+    }
+    // 2) then ask the server for the latest scores
+    await _refresh();
+  }
+
+  Future<void> _refresh() async {
+    setState(() => _problem = null);
+    try {
+      final list = await Api.classList();
+      if (!mounted) return;
+      setState(() {
+        _learners = list.map(Learner.fromJson).toList();
+        _updated = DateTime.now().toIso8601String();
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      if (e.signedOut) {
+        goToSignIn(context, 'Your sign-in has expired. Please sign in again.');
+        return;
+      }
+      setState(() => _problem = e.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _signOut() async {
+    await Api.signOut();
+    if (mounted) goToSignIn(context);
   }
 
   @override
   Widget build(BuildContext context) {
     final pages = [
       _classList(),
-      const AttendanceScreen(),
-      const RegisterScreen(),
+      AttendanceScreen(learners: _learners, classLabel: _classLabel),
+      RegisterScreen(user: widget.user, onSynced: _refresh),
     ];
 
     return Scaffold(
@@ -100,21 +158,10 @@ class _MyClassScreenState extends State<MyClassScreen> {
           setState(() => _tab = i);
         },
         destinations: const [
+          NavigationDestination(icon: Icon(Icons.groups_outlined), selectedIcon: Icon(Icons.groups), label: 'My class'),
           NavigationDestination(
-            icon: Icon(Icons.groups_outlined),
-            selectedIcon: Icon(Icons.groups),
-            label: 'My class',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.event_available_outlined),
-            selectedIcon: Icon(Icons.event_available),
-            label: 'Attendance',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.add_circle_outline),
-            selectedIcon: Icon(Icons.add_circle),
-            label: 'Register',
-          ),
+              icon: Icon(Icons.event_available_outlined), selectedIcon: Icon(Icons.event_available), label: 'Attendance'),
+          NavigationDestination(icon: Icon(Icons.add_circle_outline), selectedIcon: Icon(Icons.add_circle), label: 'Register'),
           NavigationDestination(icon: Icon(Icons.logout), label: 'Sign out'),
         ],
       ),
@@ -122,11 +169,9 @@ class _MyClassScreenState extends State<MyClassScreen> {
   }
 
   Widget _classList() {
-    final alerts = demoLearners.where((l) => l.isAlert).length;
-    final critical = demoLearners.where((l) => l.tier == 'Critical').length;
-    final shown = _alertsOnly
-        ? demoLearners.where((l) => l.isAlert).toList()
-        : demoLearners;
+    final alerts = _learners.where((l) => l.isAlert).length;
+    final critical = _learners.where((l) => l.tier == 'Critical').length;
+    final shown = _alertsOnly ? _learners.where((l) => l.isAlert).toList() : _learners;
 
     return Column(
       children: [
@@ -141,25 +186,16 @@ class _MyClassScreenState extends State<MyClassScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Gulu City · School 01 · signed in as ${widget.username}',
-                  style: const TextStyle(
-                    color: Color(0xFFAEB5CC),
-                    fontSize: 14,
-                  ),
+                  '${widget.user.schoolId} · signed in as ${widget.user.username}',
+                  style: const TextStyle(color: Color(0xFFAEB5CC), fontSize: 14),
                 ),
                 const SizedBox(height: 4),
-                const Text(
-                  'P5 · Class A',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 30,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+                Text(_classLabel,
+                    style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 14),
                 Row(
                   children: [
-                    _tally('${demoLearners.length}', 'learners', Colors.white),
+                    _tally('${_learners.length}', 'learners', Colors.white),
                     const SizedBox(width: 8),
                     _tally('$alerts', 'alerts', const Color(0xFFF2B14C)),
                     const SizedBox(width: 8),
@@ -170,61 +206,101 @@ class _MyClassScreenState extends State<MyClassScreen> {
             ),
           ),
         ),
+        if (_problem != null) _banner(_problem!),
         // Filter buttons
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
           child: Row(
             children: [
-              _filter(
-                'Alerts only',
-                _alertsOnly,
-                () => setState(() => _alertsOnly = true),
-              ),
+              _filter('Alerts only', _alertsOnly, () => setState(() => _alertsOnly = true)),
               const SizedBox(width: 8),
-              _filter(
-                'All learners',
-                !_alertsOnly,
-                () => setState(() => _alertsOnly = false),
-              ),
+              _filter('All learners', !_alertsOnly, () => setState(() => _alertsOnly = false)),
+              const Spacer(),
+              IconButton(tooltip: 'Refresh', onPressed: _refresh, icon: const Icon(Icons.refresh, color: navy)),
             ],
           ),
         ),
         // The list of learners
         Expanded(
-          child: ListView.separated(
-            padding: const EdgeInsets.fromLTRB(20, 6, 20, 20),
-            itemCount: shown.length,
-            separatorBuilder: (context, index) => const SizedBox(height: 10),
-            itemBuilder: (context, index) => LearnerCard(learner: shown[index]),
-          ),
+          child: _loading
+              ? const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      CircularProgressIndicator(),
+                      SizedBox(height: 16),
+                      Text('Loading your class… If the server has been idle, this can take up to a minute.',
+                          textAlign: TextAlign.center, style: TextStyle(color: ink2, fontSize: 15)),
+                    ]),
+                  ),
+                )
+              : RefreshIndicator(
+                  onRefresh: _refresh,
+                  child: shown.isEmpty
+                      ? ListView(children: [
+                          Padding(
+                            padding: const EdgeInsets.all(32),
+                            child: Text(
+                              _learners.isEmpty
+                                  ? 'No learners yet. Register a learner, or ask the administrator to check your class.'
+                                  : 'No alerts in this class. Tap "All learners" to see everyone.',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: ink2, fontSize: 15),
+                            ),
+                          ),
+                        ])
+                      : ListView.separated(
+                          padding: const EdgeInsets.fromLTRB(20, 6, 20, 20),
+                          itemCount: shown.length + 1,
+                          separatorBuilder: (context, index) => const SizedBox(height: 10),
+                          itemBuilder: (context, index) => index < shown.length
+                              ? LearnerCard(learner: shown[index], classLabel: _classLabel, onChanged: _refresh)
+                              : Text(_updatedText(), textAlign: TextAlign.center, style: const TextStyle(color: ink2, fontSize: 13)),
+                        ),
+                ),
         ),
       ],
     );
   }
 
+  String _updatedText() {
+    final t = DateTime.tryParse(_updated ?? '');
+    if (t == null) return '';
+    String two(int n) => n.toString().padLeft(2, '0');
+    return 'Scores updated ${two(t.day)}/${two(t.month)} at ${two(t.hour)}:${two(t.minute)}. Pull down to refresh.';
+  }
+
+  Widget _banner(String text) => Container(
+        width: double.infinity,
+        margin: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFBF1D9),
+          border: Border.all(color: const Color(0xFFF0D9A6)),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(children: [
+          const Icon(Icons.cloud_off, color: Color(0xFF7A4A06)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              _learners.isEmpty ? text : '$text Showing the list saved on this phone.',
+              style: const TextStyle(color: Color(0xFF7A4A06), fontSize: 14),
+            ),
+          ),
+        ]),
+      );
+
   Widget _tally(String value, String label, Color valueColour) {
     return Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: const Color(0xFF26315A),
-          borderRadius: BorderRadius.circular(12),
-        ),
+        decoration: BoxDecoration(color: const Color(0xFF26315A), borderRadius: BorderRadius.circular(12)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              value,
-              style: TextStyle(
-                color: valueColour,
-                fontSize: 24,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            Text(
-              label,
-              style: const TextStyle(color: Color(0xFFC9CEE0), fontSize: 13),
-            ),
+            Text(value, style: TextStyle(color: valueColour, fontSize: 24, fontWeight: FontWeight.w700)),
+            Text(label, style: const TextStyle(color: Color(0xFFC9CEE0), fontSize: 13)),
           ],
         ),
       ),
@@ -253,20 +329,25 @@ class _MyClassScreenState extends State<MyClassScreen> {
 
 // ---------------- One learner card ----------------
 class LearnerCard extends StatelessWidget {
-  const LearnerCard({super.key, required this.learner});
+  const LearnerCard({super.key, required this.learner, required this.classLabel, this.onChanged});
   final Learner learner;
+  final String classLabel;
+  final VoidCallback? onChanged; // refresh the list after changes on the learner page
 
   @override
   Widget build(BuildContext context) {
-    final c = tierColors[learner.tier]!;
+    final c = colorsFor(learner.tier);
     return Material(
       color: Colors.white,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => LearnerScreen(learner: learner)),
-        ),
+        onTap: () async {
+          await Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => LearnerScreen(learner: learner, classLabel: classLabel)),
+          );
+          onChanged?.call();
+        },
         child: Container(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
           decoration: BoxDecoration(
@@ -282,40 +363,28 @@ class LearnerCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          learner.id,
-                          style: const TextStyle(
-                            color: navy,
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
+                        Text(learner.id, style: const TextStyle(color: navy, fontSize: 17, fontWeight: FontWeight.w700)),
                         const SizedBox(height: 2),
-                        Text(
-                          learner.reason,
-                          style: const TextStyle(color: ink2, fontSize: 14),
-                        ),
+                        Text(learner.reason, style: const TextStyle(color: ink2, fontSize: 14)),
+                        if (learner.provisional || learner.lowCertainty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              [
+                                if (learner.provisional) 'Provisional score',
+                                if (learner.lowCertainty) 'Less certain in this region',
+                              ].join(' · '),
+                              style: const TextStyle(color: Color(0xFF7A4A06), fontSize: 12),
+                            ),
+                          ),
                       ],
                     ),
                   ),
                   const SizedBox(width: 12),
                   Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: c.bg,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      learner.tier,
-                      style: TextStyle(
-                        color: c.fg,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(color: c.bg, borderRadius: BorderRadius.circular(999)),
+                    child: Text(learner.tier, style: TextStyle(color: c.fg, fontSize: 14, fontWeight: FontWeight.w700)),
                   ),
                 ],
               ),
@@ -336,39 +405,15 @@ class LearnerCard extends StatelessWidget {
                   const SizedBox(width: 10),
                   SizedBox(
                     width: 44,
-                    child: Text(
-                      '${learner.risk}%',
-                      textAlign: TextAlign.right,
-                      style: const TextStyle(
-                        color: navy,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
+                    child: Text('${learner.risk}%',
+                        textAlign: TextAlign.right,
+                        style: const TextStyle(color: navy, fontSize: 15, fontWeight: FontWeight.w700)),
                   ),
                 ],
               ),
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-// ---------------- Placeholder for tabs we build later ----------------
-class ComingSoon extends StatelessWidget {
-  const ComingSoon({super.key, required this.title, required this.stage});
-  final String title;
-  final String stage;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Text(
-        '$title\ncomes in $stage.',
-        textAlign: TextAlign.center,
-        style: const TextStyle(fontSize: 18, color: navy, height: 1.5),
       ),
     );
   }

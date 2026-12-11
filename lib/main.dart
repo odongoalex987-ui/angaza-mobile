@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+
+import 'api_client.dart';
 import 'my_class_screen.dart';
 
 void main() => runApp(const AngazaApp());
@@ -26,14 +28,52 @@ class AngazaApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: navy, primary: navy),
         scaffoldBackgroundColor: paper,
       ),
-      home: const SignInScreen(),
+      home: const StartScreen(),
     );
   }
 }
 
+// ---------------- Start: open the class directly if this phone is already signed in ----------------
+class StartScreen extends StatefulWidget {
+  const StartScreen({super.key});
+
+  @override
+  State<StartScreen> createState() => _StartScreenState();
+}
+
+class _StartScreenState extends State<StartScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // wait for the first frame, then decide; never stay on this screen (any problem -> sign-in screen)
+    WidgetsBinding.instance.addPostFrameCallback((_) => _go());
+  }
+
+  Future<void> _go() async {
+    AppUser? user;
+    String? note;
+    try {
+      user = await Api.savedUser().timeout(const Duration(seconds: 5));
+    } catch (e) {
+      user = null;
+      note = 'Start-up note (please report): $e'; // shown on the sign-in screen so the cause can be found
+    }
+    if (!mounted) return;
+    final u = user;
+    Navigator.of(context).pushReplacement(MaterialPageRoute(
+      builder: (_) => u == null ? SignInScreen(message: note) : MyClassScreen(user: u),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      const Scaffold(backgroundColor: navy, body: Center(child: SunLogo(size: 72)));
+}
+
 // ---------------- Sign-in screen ----------------
 class SignInScreen extends StatefulWidget {
-  const SignInScreen({super.key});
+  const SignInScreen({super.key, this.message});
+  final String? message; // e.g. "Your sign-in has expired"
 
   @override
   State<SignInScreen> createState() => _SignInScreenState();
@@ -43,27 +83,38 @@ class _SignInScreenState extends State<SignInScreen> {
   final _username = TextEditingController();
   final _password = TextEditingController();
   bool _hidePassword = true;
-  String? _error;
+  bool _busy = false;
+  late String? _error = widget.message;
 
-  void _signIn() {
-    final user = _username.text.trim();
+  Future<void> _signIn() async {
+    final user = _username.text.trim().toLowerCase();
     final pass = _password.text;
     if (user.isEmpty || pass.isEmpty) {
       setState(() => _error = 'Enter your username and password.');
       return;
     }
-    // For now any username and password works.
-    // In Stage 3 we will check them against the ANGAZA server.
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => MyClassScreen(username: user)),
-    );
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final me = await Api.login(user, pass); // checked by the ANGAZA server, same account as the web
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => MyClassScreen(user: me)));
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Unexpected problem (please report): $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   InputDecoration _box(String label) => InputDecoration(
-    labelText: label,
-    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-  );
+        labelText: label,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -80,7 +131,6 @@ class _SignInScreenState extends State<SignInScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // Top: logo, name and tagline on navy
                       const Padding(
                         padding: EdgeInsets.fromLTRB(32, 72, 32, 32),
                         child: Column(
@@ -88,115 +138,79 @@ class _SignInScreenState extends State<SignInScreen> {
                           children: [
                             SunLogo(size: 64),
                             SizedBox(height: 16),
-                            Text(
-                              'ANGAZA',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 44,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 1,
-                              ),
-                            ),
+                            Text('ANGAZA',
+                                style: TextStyle(
+                                    color: Colors.white, fontSize: 44, fontWeight: FontWeight.w700, letterSpacing: 1)),
                             SizedBox(height: 8),
-                            Text(
-                              'See which learners may leave school, and act while there is time.',
-                              style: TextStyle(
-                                color: Color(0xFFC9CEE0),
-                                fontSize: 18,
-                                height: 1.45,
-                              ),
-                            ),
+                            Text('See which learners may leave school, and act while there is time.',
+                                style: TextStyle(color: Color(0xFFC9CEE0), fontSize: 18, height: 1.45)),
                           ],
                         ),
                       ),
                       const Spacer(),
-                      // Bottom: white sign-in card
                       Container(
                         decoration: const BoxDecoration(
                           color: Colors.white,
-                          borderRadius: BorderRadius.vertical(
-                            top: Radius.circular(28),
-                          ),
+                          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
                         ),
                         padding: const EdgeInsets.fromLTRB(28, 32, 28, 40),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            const Text(
-                              'Sign in',
-                              style: TextStyle(
-                                color: navy,
-                                fontSize: 26,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
+                            const Text('Sign in',
+                                style: TextStyle(color: navy, fontSize: 26, fontWeight: FontWeight.w600)),
                             const SizedBox(height: 20),
                             TextField(
                               controller: _username,
+                              enabled: !_busy,
+                              autocorrect: false,
                               textInputAction: TextInputAction.next,
                               decoration: _box('Username'),
                             ),
                             const SizedBox(height: 16),
                             TextField(
                               controller: _password,
+                              enabled: !_busy,
                               obscureText: _hidePassword,
                               onSubmitted: (_) => _signIn(),
                               decoration: _box('Password').copyWith(
                                 suffixIcon: IconButton(
-                                  tooltip: _hidePassword
-                                      ? 'Show password'
-                                      : 'Hide password',
-                                  icon: Icon(
-                                    _hidePassword
-                                        ? Icons.visibility
-                                        : Icons.visibility_off,
-                                  ),
-                                  onPressed: () => setState(
-                                    () => _hidePassword = !_hidePassword,
-                                  ),
+                                  tooltip: _hidePassword ? 'Show password' : 'Hide password',
+                                  icon: Icon(_hidePassword ? Icons.visibility : Icons.visibility_off),
+                                  onPressed: () => setState(() => _hidePassword = !_hidePassword),
                                 ),
                               ),
                             ),
                             if (_error != null)
                               Padding(
                                 padding: const EdgeInsets.only(top: 12),
-                                child: Text(
-                                  _error!,
-                                  style: const TextStyle(
-                                    color: danger,
-                                    fontSize: 15,
-                                  ),
-                                ),
+                                child: Text(_error!, style: const TextStyle(color: danger, fontSize: 15)),
                               ),
                             const SizedBox(height: 24),
                             SizedBox(
                               height: 54,
                               child: FilledButton(
-                                onPressed: _signIn,
+                                onPressed: _busy ? null : _signIn,
                                 style: FilledButton.styleFrom(
                                   backgroundColor: navy,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                                 ),
-                                child: const Text(
-                                  'Sign in',
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
+                                child: _busy
+                                    ? const SizedBox(
+                                        width: 24,
+                                        height: 24,
+                                        child: CircularProgressIndicator(strokeWidth: 3, color: Colors.white))
+                                    : const Text('Sign in', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
                               ),
                             ),
                             const SizedBox(height: 16),
-                            const Text(
-                              'After the first sign-in, a 4-digit PIN opens the app, even without internet.',
+                            Text(
+                              _busy
+                                  ? 'Connecting to the ANGAZA server. If it has been idle, this can take up to a minute.'
+                                  : 'Use the same username and password as the ANGAZA website. '
+                                      'You stay signed in on this phone for 7 days.',
                               textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: ink2,
-                                fontSize: 14,
-                                height: 1.5,
-                              ),
+                              style: const TextStyle(color: ink2, fontSize: 14, height: 1.5),
                             ),
                           ],
                         ),
@@ -220,9 +234,9 @@ class SunLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-    label: 'ANGAZA logo, a rising sun',
-    child: CustomPaint(size: Size.square(size), painter: _SunPainter()),
-  );
+        label: 'ANGAZA logo, a rising sun',
+        child: CustomPaint(size: Size.square(size), painter: _SunPainter()),
+      );
 }
 
 class _SunPainter extends CustomPainter {
@@ -231,7 +245,6 @@ class _SunPainter extends CustomPainter {
     final s = size.width / 40; // the logo is designed on a 40 x 40 grid
     Offset p(double x, double y) => Offset(x * s, y * s);
 
-    // faint outer ring
     canvas.drawCircle(
       p(20, 20),
       19 * s,
@@ -240,15 +253,7 @@ class _SunPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5 * s,
     );
-    // half sun above the horizon
-    canvas.drawArc(
-      Rect.fromCircle(center: p(20, 24), radius: 11 * s),
-      math.pi,
-      math.pi,
-      true,
-      Paint()..color = amber,
-    );
-    // rays
+    canvas.drawArc(Rect.fromCircle(center: p(20, 24), radius: 11 * s), math.pi, math.pi, true, Paint()..color = amber);
     final ray = Paint()
       ..color = amber
       ..strokeWidth = 2 * s
@@ -258,7 +263,6 @@ class _SunPainter extends CustomPainter {
     canvas.drawLine(p(30.5, 10.5), p(27.7, 13.3), ray);
     canvas.drawLine(p(5, 20), p(8.5, 20), ray);
     canvas.drawLine(p(35, 20), p(31.5, 20), ray);
-    // horizon line
     canvas.drawLine(
       p(7, 27.5),
       p(33, 27.5),

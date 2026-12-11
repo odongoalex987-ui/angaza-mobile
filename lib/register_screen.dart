@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'api_client.dart';
 import 'main.dart'; // colours
+import 'my_class_screen.dart'; // goToSignIn
 
 // Answer options: the same wording as the web registration form.
 const headIsOptions = [
@@ -40,7 +42,9 @@ const assetOptions = [
 ];
 
 class RegisterScreen extends StatefulWidget {
-  const RegisterScreen({super.key});
+  const RegisterScreen({super.key, required this.user, this.onSynced});
+  final AppUser user;
+  final VoidCallback? onSynced; // refresh the class list after new learners arrive on the server
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -55,6 +59,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
   ];
   int _step = 0;
   int _waiting = 0; // learners saved on the phone, not yet synced
+  bool _syncing = false;
+  String get _classLabel => widget.user.classId.isNotEmpty ? widget.user.classId : widget.user.schoolId;
   late Map<String, dynamic> a = _blank(); // the answers
 
   Map<String, dynamic> _blank() => {
@@ -128,7 +134,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final record = {
       ...a,
       'learner_id': id,
-      'class_id': 'P5 A',
+      'class_id': widget.user.classId,
       'saved_at': DateTime.now().toIso8601String(),
       'provisional': _provisional,
     };
@@ -141,12 +147,47 @@ class _RegisterScreenState extends State<RegisterScreen> {
       _step = 0;
     });
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Learner $id saved on this phone. The risk score appears after sync.',
-        ),
-      ),
+      SnackBar(content: Text('Learner saved on this phone. Sending to ANGAZA…')),
     );
+    await _sync();
+  }
+
+  // Send every learner saved on this phone. The server returns each learner's real ID and risk.
+  // Sending twice is safe: the server recognises a learner it already has (by the phone ID).
+  Future<void> _sync() async {
+    if (_syncing) return;
+    final prefs = await SharedPreferences.getInstance();
+    final list = prefs.getStringList('pending_learners') ?? [];
+    if (list.isEmpty) return;
+    setState(() => _syncing = true);
+    String message;
+    try {
+      final records = [for (final s in list) jsonDecode(s) as Map<String, dynamic>];
+      final r = await Api.sendLearners(<Map<String, dynamic>>[
+        for (final rec in records) <String, dynamic>{'phone_id': rec['learner_id'], 'answers': rec, 'urban': false},
+      ]);
+      final done = (r['registered'] as List).cast<Map<String, dynamic>>();
+      final doneIds = {for (final d in done) d['phone_id']};
+      final left = [for (final s in list) if (!doneIds.contains((jsonDecode(s) as Map)['learner_id'])) s];
+      await prefs.setStringList('pending_learners', left);
+      if (mounted) setState(() => _waiting = left.length);
+      final scored = done.where((d) => d['tier'] != null).toList();
+      message = scored.isEmpty
+          ? 'Learners sent to ANGAZA.'
+          : scored.map((d) => '${d['learner_id']}: ${d['risk']}% ${d['tier']}${d['provisional'] == true ? ' (provisional)' : ''}').join(' · ');
+      widget.onSynced?.call();
+    } on ApiException catch (e) {
+      if (e.signedOut && mounted) {
+        goToSignIn(context, 'Your sign-in has expired. Registered learners are still saved on this phone.');
+        return;
+      }
+      message = e.message; // still saved on the phone; nothing is lost
+    } finally {
+      if (mounted) setState(() => _syncing = false);
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message), duration: const Duration(seconds: 6)));
+    }
   }
 
   // ---------- small building blocks ----------
@@ -426,8 +467,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
             const SizedBox(height: 10),
           ],
           const Text(
-            'The learner is saved on this phone first. The risk score is calculated when the phone '
-            'syncs with the ANGAZA server. No names are stored.',
+            'The learner is saved on this phone first, then sent to the ANGAZA server, which works out '
+            'the risk score. If there is no internet, it is sent later. No names are stored.',
             style: TextStyle(color: ink2, fontSize: 14, height: 1.45),
           ),
         ];
@@ -447,7 +488,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'P5 · Class A · Step ${_step + 1} of 4',
+                  '$_classLabel · Step ${_step + 1} of 4',
                   style: const TextStyle(color: ink2, fontSize: 14),
                 ),
                 Text(
@@ -476,13 +517,22 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
                 if (_waiting > 0)
                   Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      '$_waiting learner(s) saved on this phone, waiting to sync.',
-                      style: const TextStyle(
-                        color: Color(0xFF7A4A06),
-                        fontSize: 13,
-                      ),
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '$_waiting learner(s) saved on this phone, waiting to send.',
+                            style: const TextStyle(color: Color(0xFF7A4A06), fontSize: 13),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: _syncing ? null : _sync,
+                          child: _syncing
+                              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                              : const Text('Send now'),
+                        ),
+                      ],
                     ),
                   ),
               ],
